@@ -1,0 +1,141 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted server-managed admin marker keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["admin"] },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role"]
+    },
+    "SharedSlip": {
+      "title": "SharedSlip",
+      "description": "Published or settled football prediction slip managed exclusively by admin commands.",
+      "type": "object",
+      "properties": {
+        "visibility": { "type": "string", "enum": ["public"] },
+        "horizonId": { "type": "string", "enum": ["24h", "48h", "7d"] },
+        "targetOdds": { "type": "string" },
+        "estimatedTotalOdds": { "type": "string" },
+        "oddsStatusTag": { "type": "string" },
+        "apiNotes": { "type": "string" },
+        "outcome": { "type": "string", "enum": ["PENDING", "WON", "LOST"] },
+        "legs": { "type": "array", "description": "Bounded list (max 12) of strict market-locked legs." },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["visibility", "horizonId", "targetOdds", "estimatedTotalOdds", "oddsStatusTag", "apiNotes", "outcome", "legs", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AdminAuditEntry": {
+      "title": "AdminAuditEntry",
+      "description": "Immutable log of every natural-language admin command parsed and validated.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "commandText": { "type": "string" },
+        "parsedAction": { "type": "string" },
+        "targetHorizon": { "type": "string" },
+        "targetMatch": { "type": "string" },
+        "status": { "type": "string", "enum": ["EXECUTED", "REJECTED"] },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "commandText", "parsedAction", "status", "reason", "createdAt"]
+    },
+    "UserSavedSlip": {
+      "title": "UserSavedSlip",
+      "description": "User-scoped bookmarked or archived prediction slip.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "horizonId": { "type": "string", "enum": ["24h", "48h", "7d"] },
+        "targetOdds": { "type": "string" },
+        "estimatedTotalOdds": { "type": "string" },
+        "oddsStatusTag": { "type": "string" },
+        "apiNotes": { "type": "string" },
+        "outcome": { "type": "string", "enum": ["PENDING", "WON", "LOST"] },
+        "legs": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "horizonId", "targetOdds", "estimatedTotalOdds", "oddsStatusTag", "apiNotes", "outcome", "legs", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-sensitive user profile and role metadata stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "SyncStatus": {
+      "title": "SyncStatus",
+      "description": "Metadata for the automated daily ingestion & 100-match pipeline run.",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["IDLE", "STANDBY", "READ_ONLY", "RUNNING", "SUCCESS", "MISSING_FEED_KEYS", "ERROR"] },
+        "lastSyncAt": { "type": "string", "format": "date-time" },
+        "matchesProcessed": { "type": "integer" },
+        "passedCount": { "type": "integer" },
+        "skippedCount": { "type": "integer" },
+        "triggerSource": { "type": "string" },
+        "scheduleLabel": { "type": "string" },
+        "summaryNote": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["status", "matchesProcessed", "passedCount", "skippedCount", "triggerSource", "scheduleLabel", "summaryNote", "updatedAt"]
+    },
+    "UserChatMessage": {
+      "title": "UserChatMessage",
+      "description": "User-scoped Analyst chat message persisted in Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "unverifiedAiTag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "text", "unverifiedAiTag", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "AdminRecord" },
+      "description": "Server-managed admin role records."
+    },
+    "/sync_status/{docId}": {
+      "schema": { "$ref": "SyncStatus" },
+      "description": "Automated daily ingestion run metadata (authenticated read, backend/admin write only)."
+    },
+    "/slips/{slipId}": {
+      "schema": { "$ref": "SharedSlip" },
+      "description": "Active and settled football prediction slips (public read for authenticated users, admin-command write only)."
+    },
+    "/admin_audit/{auditId}": {
+      "schema": { "$ref": "AdminAuditEntry" },
+      "description": "Immutable admin command audit trail."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "User profile metadata with client-immutable role field."
+    },
+    "/users/{userId}/saved_slips/{slipId}": {
+      "schema": { "$ref": "UserSavedSlip" },
+      "description": "User-private saved slips."
+    },
+    "/users/{userId}/chat_messages/{msgId}": {
+      "schema": { "$ref": "UserChatMessage" },
+      "description": "User-private persistent EN/SW analyst conversation messages."
+    }
+  }
+}

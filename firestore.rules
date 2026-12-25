@@ -1,0 +1,223 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          request.auth.token.email == 'kaphizimethodi@gmail.com' &&
+          request.auth.token.email_verified == true
+        )
+      );
+    }
+
+    function isValidHorizon(h) {
+      return h is string && h in ['24h', '48h', '7d'];
+    }
+
+    function isValidOutcome(o) {
+      return o is string && o in ['PENDING', 'WON', 'LOST'];
+    }
+
+    function isValidLegsList(legs) {
+      return legs is list &&
+             legs.size() <= 12 &&
+             (legs.size() == 0 || legs[0] is map);
+    }
+
+    function isValidSharedSlip(data) {
+      return data.visibility == 'public' &&
+             isValidHorizon(data.horizonId) &&
+             data.targetOdds is string && data.targetOdds.size() >= 1 && data.targetOdds.size() <= 20 &&
+             data.estimatedTotalOdds is string && data.estimatedTotalOdds.size() >= 1 && data.estimatedTotalOdds.size() <= 40 &&
+             data.oddsStatusTag is string && data.oddsStatusTag.size() >= 1 && data.oddsStatusTag.size() <= 120 &&
+             data.apiNotes is string && data.apiNotes.size() <= 2000 &&
+             isValidOutcome(data.outcome) &&
+             isValidLegsList(data.legs) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAuditEntry(data) {
+      return data.actorUid is string && data.actorUid == request.auth.uid &&
+             data.commandText is string && data.commandText.size() >= 1 && data.commandText.size() <= 1000 &&
+             data.parsedAction is string && data.parsedAction.size() >= 1 && data.parsedAction.size() <= 60 &&
+             (!('targetHorizon' in data) || (data.targetHorizon is string && data.targetHorizon.size() <= 20)) &&
+             (!('targetMatch' in data) || (data.targetMatch is string && data.targetMatch.size() <= 160)) &&
+             data.status is string && data.status in ['EXECUTED', 'REJECTED'] &&
+             data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 600 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidUserSavedSlip(data, ownerUid) {
+      return data.userId is string && data.userId == ownerUid &&
+             isValidHorizon(data.horizonId) &&
+             data.targetOdds is string && data.targetOdds.size() >= 1 && data.targetOdds.size() <= 20 &&
+             data.estimatedTotalOdds is string && data.estimatedTotalOdds.size() >= 1 && data.estimatedTotalOdds.size() <= 40 &&
+             data.oddsStatusTag is string && data.oddsStatusTag.size() >= 1 && data.oddsStatusTag.size() <= 120 &&
+             data.apiNotes is string && data.apiNotes.size() <= 2000 &&
+             isValidOutcome(data.outcome) &&
+             isValidLegsList(data.legs) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserProfile(data, ownerUid) {
+      return data.userId is string && data.userId == ownerUid &&
+             data.email is string && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() <= 120 &&
+             data.role is string && data.role in ['user', 'admin'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSyncStatus(data) {
+      return data.status is string && data.status in ['IDLE', 'STANDBY', 'READ_ONLY', 'RUNNING', 'SUCCESS', 'MISSING_FEED_KEYS', 'ERROR'] &&
+             (!('lastSyncAt' in data) || (data.lastSyncAt is timestamp && data.lastSyncAt <= request.time)) &&
+             data.matchesProcessed is int && data.matchesProcessed >= 0 && data.matchesProcessed <= 1000 &&
+             data.passedCount is int && data.passedCount >= 0 && data.passedCount <= 1000 &&
+             data.skippedCount is int && data.skippedCount >= 0 && data.skippedCount <= 1000 &&
+             data.triggerSource is string && data.triggerSource.size() >= 1 && data.triggerSource.size() <= 80 &&
+             data.scheduleLabel is string && data.scheduleLabel.size() >= 1 && data.scheduleLabel.size() <= 100 &&
+             data.summaryNote is string && data.summaryNote.size() <= 600 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data, ownerUid) {
+      return data.userId is string && data.userId == ownerUid &&
+             data.role is string && data.role in ['user', 'model'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 12000 &&
+             data.unverifiedAiTag is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // Trusted role records: read own record or by admin; client writes strictly forbidden.
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // Daily pipeline sync metadata: public read-only; only backend/admin can write.
+    match /sync_status/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+
+      allow create, update: if isAdmin() &&
+                               isValidId(docId) &&
+                               incoming().keys().hasAll(['status', 'matchesProcessed', 'passedCount', 'skippedCount', 'triggerSource', 'scheduleLabel', 'summaryNote', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['status', 'lastSyncAt', 'matchesProcessed', 'passedCount', 'skippedCount', 'triggerSource', 'scheduleLabel', 'summaryNote', 'updatedAt']) &&
+                               isValidSyncStatus(incoming());
+
+      allow delete: if false;
+    }
+
+    // Shared prediction slips & settled results archive (public read with visibility filter; admin-command write only).
+    match /slips/{slipId} {
+      allow get: if isValidId(slipId) && (existing().visibility == 'public' || isAdmin());
+      allow list: if existing().visibility == 'public';
+
+      allow create: if isAdmin() &&
+                       isValidId(slipId) &&
+                       incoming().keys().hasAll(['visibility', 'horizonId', 'targetOdds', 'estimatedTotalOdds', 'oddsStatusTag', 'apiNotes', 'outcome', 'legs', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['visibility', 'horizonId', 'targetOdds', 'estimatedTotalOdds', 'oddsStatusTag', 'apiNotes', 'outcome', 'legs', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().createdBy == request.auth.uid &&
+                       isValidSharedSlip(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(slipId) &&
+                       isValidSharedSlip(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['horizonId', 'targetOdds', 'estimatedTotalOdds', 'oddsStatusTag', 'apiNotes', 'outcome', 'legs', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(slipId);
+    }
+
+    // Immutable admin command audit log (create-only by admins; never updated or deleted).
+    match /admin_audit/{auditId} {
+      allow get: if isValidId(auditId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(auditId) &&
+                       incoming().keys().hasAll(['actorUid', 'commandText', 'parsedAction', 'status', 'reason', 'createdAt']) &&
+                       incoming().keys().hasOnly(['actorUid', 'commandText', 'parsedAction', 'targetHorizon', 'targetMatch', 'status', 'reason', 'createdAt']) &&
+                       isValidAuditEntry(incoming());
+
+      allow update, delete: if false;
+    }
+
+    // User profile & role metadata (clients may only create role == 'user' and cannot self-promote).
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       (incoming().role == 'user' || isAdmin());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().role == existing().role &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // User-private saved slips
+    match /users/{userId}/saved_slips/{slipId} {
+      allow get: if isOwner(userId) && isValidId(slipId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(slipId) &&
+                       incoming().keys().hasAll(['userId', 'horizonId', 'targetOdds', 'estimatedTotalOdds', 'oddsStatusTag', 'apiNotes', 'outcome', 'legs', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'horizonId', 'targetOdds', 'estimatedTotalOdds', 'oddsStatusTag', 'apiNotes', 'outcome', 'legs', 'createdAt', 'updatedAt']) &&
+                       isValidUserSavedSlip(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(slipId) &&
+                       isValidUserSavedSlip(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['horizonId', 'targetOdds', 'estimatedTotalOdds', 'oddsStatusTag', 'apiNotes', 'outcome', 'legs', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(slipId);
+    }
+
+    // User-private persistent Analyst chat messages
+    match /users/{userId}/chat_messages/{msgId} {
+      allow get: if isOwner(userId) && isValidId(msgId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(msgId) &&
+                       incoming().keys().hasAll(['userId', 'role', 'text', 'unverifiedAiTag', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'role', 'text', 'unverifiedAiTag', 'createdAt']) &&
+                       isValidChatMessage(incoming(), userId);
+
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(msgId);
+    }
+  }
+}

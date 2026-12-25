@@ -1,0 +1,6 @@
+{
+  "name": "Pius Tz AI",
+  "description": "Football match analysis, API-Football/Sportmonks grounding, and strict accumulator slip structuring assistant in English and Kiswahili.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
