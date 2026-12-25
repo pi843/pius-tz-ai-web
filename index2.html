@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>Plus Tz AI</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
+    .card { max-width: 720px; margin: 0 auto; background: #1e293b; border-radius: 12px; padding: 24px; }
+    .badge { display: inline-block; background: #16a34a; color: #fff; padding: 4px 10px; border-radius: 999px; font-size: 13px; }
+    .markets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+    .box { background: #0f172a; padding: 14px; border-radius: 8px; }
+    button { background: #2563eb; color: #fff; border: 0; padding: 10px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    pre { background: #020617; padding: 12px; border-radius: 8px; overflow: auto; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">LIVE • EAT (UTC+3)</span>
+    <h1>Plus Tz AI</h1>
+    <p>Ukurasa wa wavuti wa GitHub Pages upo hewani na tayari kwa majaribio.</p>
+    <div class="markets">
+      <div class="box"><strong>1X2</strong><br />Matokeo kamili</div>
+      <div class="box"><strong>1X / 2X</strong><br />Double chance</div>
+      <div class="box"><strong>Over 0.5</strong><br />Magoli ya mechi</div>
+      <div class="box"><strong>Over 1.5</strong><br />Magoli ya mechi</div>
+    </div>
+    <button id="testProxy">Jaribu Proxy</button>
+    <pre id="proxyOut">Bonyeza "Jaribu Proxy" kukagua muunganisho...</pre>
+    <div id="adminBox" style="display:none; margin-top:16px;" class="box">
+      <strong>Admin Command Box</strong>
+      <p>Imeonekana kwa sababu <code>role=admin</code> ipo kwenye URL.</p>
+    </div>
+  </div>
+  <script>
+    const PROXY_URL = "https://pius-tz-proxy.kaphizimethodi.workers.dev";
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("role") === "admin") {
+      document.getElementById("adminBox").style.display = "block";
+    }
+    document.getElementById("testProxy").addEventListener("click", async () => {
+      const out = document.getElementById("proxyOut");
+      out.textContent = "Inakagua...";
+      try {
+        const res = await fetch(PROXY_URL);
+        const text = await res.text();
+        out.textContent = "Status " + res.status + ": " + text.slice(0, 300);
+      } catch (err) {
+        out.textContent = "Kosa: " + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
